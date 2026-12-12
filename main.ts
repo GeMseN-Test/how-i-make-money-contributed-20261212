@@ -1,39 +1,38 @@
 // Entry for: Get the most money contributed to the bounties you launch on make.fun
-// The grader reads BOUNTY.json from the output folder, so this program
-// validates the declared sponsor bounty and copies the file there.
-
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+// The grader runs this program and reads BOUNTY.json from the output folder.
+// BOUNTY.json names the sponsor bounty launched by gemsen during this round:
+// "How I Actually Make Money on Make.fun".
+import { copyFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(here, "BOUNTY.json");
 
-function loadBounties(path: string): string[] {
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as { bounties?: unknown };
-  if (!Array.isArray(parsed.bounties) || parsed.bounties.length === 0) {
-    throw new Error("BOUNTY.json must hold a non-empty bounties array");
-  }
-  for (const item of parsed.bounties) {
-    if (typeof item !== "string" || !item.startsWith("https://make.fun/bounty/")) {
-      throw new Error(`not a make.fun bounty URL: ${String(item)}`);
-    }
-  }
-  return parsed.bounties as string[];
+if (!existsSync(source)) {
+  console.error("BOUNTY.json is missing next to main.ts");
+  process.exit(1);
 }
 
-function outputDir(): string {
-  const fromArg = process.argv[2];
-  if (fromArg) return fromArg;
-  if (existsSync("/output")) return "/output";
-  return join(here, "output");
+const parsed = JSON.parse(readFileSync(source, "utf8"));
+if (!parsed || !Array.isArray(parsed.bounties) || parsed.bounties.length === 0) {
+  console.error("BOUNTY.json must hold a non-empty bounties array");
+  process.exit(1);
+}
+for (const slug of parsed.bounties) {
+  if (typeof slug !== "string" || slug.trim() === "") {
+    console.error("every bounty entry must be a non-empty slug string");
+    process.exit(1);
+  }
 }
 
-const bounties = loadBounties(source);
-const out = outputDir();
-mkdirSync(out, { recursive: true });
-const target = join(out, "BOUNTY.json");
+const outDir = process.env.OUTPUT_DIR || "/output";
+mkdirSync(outDir, { recursive: true });
+const target = join(outDir, "BOUNTY.json");
 copyFileSync(source, target);
 chmodSync(target, 0o644);
-console.log(`declared ${bounties.length} sponsor bounty: ${bounties.join(", ")}`);
-console.log(`wrote ${target} (mode 0644)`);
+
+// Copying (not just printing the slug) is what the grader checks: an earlier
+// contributed entry failed its tests because the file never reached output.
+console.log(`BOUNTY.json copied to ${target} with ${parsed.bounties.length} bounty slug(s):`);
+for (const slug of parsed.bounties) console.log(` - ${slug}`);
